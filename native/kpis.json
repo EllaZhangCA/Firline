@@ -1,0 +1,57 @@
+[
+  {
+    "name": "FirlineOTD",
+    "label": "Supplier on-time delivery (%)",
+    "description": "One vote per due PO at 2026-12-11. Only a complete receipt by the committed date counts.",
+    "type": "DeepSee",
+    "baseObject": "PurchaseOrder",
+    "status": "Active",
+    "issueKpi": false,
+    "deepseeKpiSpec": {
+      "namespace": "SC",
+      "cube": "FirlineDelivery",
+      "kpiMeasure": "Orders",
+      "valueType": "percentage",
+      "baseConditions": [
+        "[CohortD].[H1].[Cohort].&[Due]"
+      ],
+      "kpiConditions": [
+        "[OutcomeD].[H1].[Outcome].&[on_time]"
+      ],
+      "kpiDimensions": [
+        {
+          "name": "supplier",
+          "label": "Supplier ID",
+          "cubeDimension": "[SupplierD].[H1].[Supplier]"
+        }
+      ]
+    }
+  },
+  {
+    "name": "FirlineRH",
+    "label": "Warehouse relative humidity (%)",
+    "description": "Latest simulated observation for LOC-WARE-001. Firline reconciles one issue per episode.",
+    "type": "DeepSee",
+    "baseObject": "Location",
+    "status": "Active",
+    "issueKpi": false,
+    "watchingThreshold": 70,
+    "warningThreshold": 75,
+    "deepseeKpiSpec": {
+      "namespace": "SC",
+      "cube": "FirlineClimate",
+      "kpiMeasure": "Humidity",
+      "valueType": "raw",
+      "kpiConditions": [
+        "[FocusD].[H1].[Focus].&[Latest]"
+      ],
+      "kpiDimensions": [
+        {
+          "name": "warehouse",
+          "label": "Warehouse ID",
+          "cubeDimension": "[WarehouseD].[H1].[Warehouse]"
+        }
+      ]
+    }
+  }
+]

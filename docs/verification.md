@@ -1,0 +1,21 @@
+# Warehouse acceptance checks
+
+Tested on Dec 17, 2026 with SCO Community Edition `2026.1-1.7.3`, Linux containers on Docker Desktop, Python 3.13 and Chrome 159. All dates below refer to the Dec 11 planning snapshot. Screenshots come from the local SCO demo.
+
+| Review step | Observed result |
+| --- | --- |
+| [Bootstrap](../setup.py) and `python setup.py verify` | 17 source files, 30,938 rows in SC_Data. The exported order plan matched the CSV plan. |
+| [Dispatch](images/board.png) | 173 of 504 orders ready. All 82 overdue orders can be picked. |
+| [Call list](images/calls.png) | Testing receipt of shipment 5b2b1e26 makes 104 orders ready and displaces 9, leaving 268 ready. |
+| [Stock](images/lots.png) | Embedded Python queried 9 gingerbread lots. Jan 1 is excluded. The first eligible lot, 7c6c1fec, has 93 units expiring Jan 4. |
+| [Test hold](images/hold.png) | 11 orders lose their allocation. Eligible stock falls from 233 to 140. Lot 258f96f8 with 50 units moves to the front. The stored lot stays unchanged. |
+| [Supplier receipts](images/receipt.png) | SCBI returned 672 on time of 1,277 due. All six supplier counts matched the receipt ledger. |
+| [Humidity](images/humidity.png) | W01 through W03 kept FL-RH-W01 open. W04 closed it at 67%. W05 opened FL-RH-W05 at 75%. Checked both records in the SCO Data API. |
+| [Native dashboard](images/native.png) | All four pivots displayed in Chrome at 1280 × 760. PART004 shows 713 units, 480 excluded and 233 eligible. |
+| [Mobile](images/mobile.png) | The browser test covers dispatch, order details, suppliers, humidity, stock and empty results at 390 × 844. |
+
+The [browser test](../tests/browser.cjs) checks the desk for console warnings, failed requests and unintended writes. It also verifies that inspecting future weather leaves the station unchanged. The built-in IRIS dashboard viewer was checked separately. Its request for `/csp/sc/none` returned 404. All four queries and tables rendered. No fix to vendor files was applied.
+
+For a reproducible run, follow [Install with SCO](../README.md#install-with-sco) on a new instance. Run the [browser test](../README.md#limits-and-tests) with `--sco` before advancing the station manually.
+
+The W05 read-only run checks that switching the deadline keeps the same supplier and PO, Back restores the filtered order list, and a delayed order response cannot reopen an old drawer. The browser test also simulates a malformed gateway response and retries the stock lookup.

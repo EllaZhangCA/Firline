@@ -1,0 +1,13 @@
+.local/
+.env*
+__pycache__/
+*.py[cod]
+*.log
+*.csv
+*.vhdx
+.venv/
+.ruff_cache/
+node_modules/
+.DS_Store
+.idea/
+.vscode/
