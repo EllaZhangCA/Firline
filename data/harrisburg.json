@@ -1,0 +1,8 @@
+{
+  "location": "LOC-WARE-001",
+  "source": "Firline synthetic weather station",
+  "zone": "America/New_York",
+  "start": "2026-12-11T06:00:00",
+  "intervalMinutes": 30,
+  "rh": [78, 84, 71, 67, 75, 75, 70, 69, 64, 62, 61, 59, 64, 68, 70, 72, 74, 76, 82, 91, 85, 78, 74, 72, 70, 68, 64, 62, 63, 68, 72, 77, 82, 79, 72, 68]
+}

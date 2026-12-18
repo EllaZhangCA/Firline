@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#191b1d" />
+    <title>Firline · Dispatch</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="preload" href="./fonts/Barlow600.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/Plex.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./yard.js"></script>
+    <script defer src="./trial.js"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="#board" aria-label="Firline home"
+        ><img src="./mark.svg" width="43" height="42" alt="" />Firline</a
+      >
+      <nav aria-label="Warehouse"></nav>
+      <div id="source"></div>
+      <button class="about" data-action="about" aria-label="Data and rules">?</button>
+    </header>
+    <main>
+      <div id="alert" role="alert" hidden></div>
+      <section id="view" aria-label="Warehouse"><p class="loading">Loading the Dec 11 snapshot…</p></section>
+    </main>
+    <div id="notice" role="status" aria-atomic="true"></div>
+    <div id="resultCount" class="srOnly" role="status" aria-atomic="true"></div>
+    <dialog aria-labelledby="sheetTitle">
+      <div class="sheetTop">
+        <div>
+          <span class="micro" id="sheetType"></span>
+          <h2 id="sheetTitle"></h2>
+        </div>
+        <button class="close" data-action="close" aria-label="Close">×</button>
+      </div>
+      <article></article>
+    </dialog>
+  </body>
+</html>
