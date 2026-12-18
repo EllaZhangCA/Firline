@@ -6,7 +6,9 @@ Use a dedicated SCO Community Edition `2026.1-1.7.3` instance with the CrunchCo 
 
 ## Install in the SC namespace
 
-For an instance with IPM, open a fresh IRIS terminal in `SC`. The public registry command applies once [firline-lots](https://pm.community.intersystems.com/packages/firline-lots) is listed.
+If IPM is installed, open a fresh IRIS terminal in `SC`. Install the [published module](https://pm.community.intersystems.com/packages/firline-lots) from the InterSystems community registry.
+
+Check `zpm "repo -list"` first. On our freshly bootstrapped contest image, `SC` initially reported `No repositories found`. Only for an empty repository list on a disposable contest instance, run `zpm "repo -reset-defaults"` to configure the standard community registry. Preserve any existing repository configuration.
 
 ```objectscript
 zpm "install firline-lots"
@@ -54,4 +56,4 @@ Open a new terminal using `docker compose exec sco iris session IRIS -U SC`. Run
 
 ## Validation
 
-On Dec 18, 2026, IPM 0.10.11 built the package from source. On a second fresh SCO container with no application checkout mounted, the archive installed and passed [all six HTTP checks](../ipm/check.py). The endpoint matched the CSV preview for all 24 catalog items on Dec 11, Dec 14 and Jan 31. The published registry path requires its own check after release.
+On Dec 18, 2026, IPM 0.10.11 built the package from source. On a second fresh SCO container with no application checkout mounted, the archive installed and passed [all six HTTP checks](../ipm/check.py). The endpoint matched the CSV preview for all 24 catalog items on Dec 11, Dec 14 and Jan 31. We repeated this test in another fresh SCO instance using only the public registry. The terminal reported `Activate SUCCESS` and `zpm "show firline-lots"` listed version 1.1.0 from `registry`. The six HTTP checks and all 72 item/date comparisons passed again.

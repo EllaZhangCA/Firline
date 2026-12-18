@@ -54,7 +54,7 @@ In a second terminal, run `python setup.py verify` for [native checks](native/RE
 
 ### Install only the lot API with IPM
 
-On a separate SCO instance with CrunchCo data and IPM, copy the [IPM archive](https://ellazhangca.github.io/Firline/firline-lots-1.1.0.tgz) into the SCO container at `/tmp/firline-lots-1.1.0.tgz`. In an IRIS terminal in `SC`, run `zpm "load /tmp/firline-lots-1.1.0.tgz"`. After registry publication the alternative is `zpm "install firline-lots"`. Check `zpm "list"`, then run `python ipm/check.py --port 53843` from the checkout. Expect 93 units from lot `7c6c1fec`. [Full instructions](docs/ipm.md)
+On a separate SCO instance with CrunchCo data and IPM, open a fresh IRIS terminal in `SC`. Check `zpm "repo -list"` first. If there are no repositories, follow the [bootstrap steps](docs/ipm.md#install-in-the-sc-namespace). Run `zpm "install firline-lots"` and check `zpm "list"` for version 1.1.0. From the checkout run `python ipm/check.py --port 53843`. Expect 93 units from lot `7c6c1fec`. The [installation guide](docs/ipm.md) also covers a stock SCO container and [offline installation](https://ellazhangca.github.io/Firline/firline-lots-1.1.0.tgz).
 
 ## Run the CSV preview
 
@@ -114,7 +114,7 @@ After data setup, `python -m unittest discover -v` covers calculations, HTTP and
 For the optional Chrome test, start at W01. In another terminal with Node 22, install Playwright and choose one test below.
 
 ```sh
-npm install --prefix .local/qa playwright-core@1.56.1 --ignore-scripts --no-audit --no-fund
+npm install --prefix .local/qa https://registry.npmjs.org/playwright-core/-/playwright-core-1.56.1.tgz --ignore-scripts --no-audit --no-fund
 ```
 
 | Mode | Browser test |
@@ -144,8 +144,8 @@ The [warehouse map](web/yard.js) uses illustrative rack positions and truck coun
 | Business Intelligence Visualization | [Power BI project](bi/Firline.pbip) · [SCO connection and filter](bi/README.md) · [All shipments](docs/images/powerbi.jpg) · [Zero displacement](docs/images/powerbi-filtered.jpg) | + |
 | Embedded Python | [IRIS REST class](iris/Firline/LotAPI.cls) · [Inventory query](firline_lots.py) · [Verified lot](docs/images/lots.png) | + |
 | Docker Container Usage | [Compose](compose.yaml) · [Install with SCO](#install-with-sco) · [Warehouse task](#the-dec-11-shift) · [Native dashboard](docs/images/native.png) | + |
-| IPM Package Deployment | [firline-lots 1.1.0](https://ellazhangca.github.io/Firline/firline-lots-1.1.0.tgz) · [Install and verify](docs/ipm.md) · [Manifest](module.xml) | + |
-| Online Demo | [Run the snapshot demo](https://ellazhangca.github.io/Firline/) · No credentials · [First shipment](#the-dec-11-shift) · [Browser test](tests/trial.cjs) | + |
+| IPM Package Deployment | [Registry · firline-lots](https://pm.community.intersystems.com/packages/firline-lots) · [Install and verify](docs/ipm.md) · [Version 1.1.0 archive](https://ellazhangca.github.io/Firline/firline-lots-1.1.0.tgz) · [Manifest](module.xml) | + |
+| Online Demo | [Run the snapshot demo](https://ellazhangca.github.io/Firline/) · No credentials · [First shipment](#the-dec-11-shift) · [Browser test](https://github.com/EllaZhangCA/Firline/blob/main/tests/trial.cjs) | + |
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) · [Weather service failures by cause](native/README.md#weather-service-errors) · [Production cube](native/cls/Firline.ServiceCheckCube.cls) · [Outage](docs/images/outage.png) · [SCO dashboard](docs/images/native.png) | + |
 | Find a Bug in Supply Chain Orchestrator | | |
 | Complete the Survey | | |
