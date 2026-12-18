@@ -3,6 +3,7 @@
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 import subprocess
 from functools import lru_cache
 from threading import Thread
@@ -77,6 +78,15 @@ class Desk:
             raise ValueError("Invalid planning date")
         if route == "/api/calls":
             return self.calls(when)
+        if route == "/api/bi":
+            if not self.sco:
+                raise ValueError("Start Firline with SCO to refresh this report")
+            return [
+                dict(Rank=i, Shipment=t["id"][:8], Supplier=t["name"], ETA=t["eta"],
+                     OnTimePct=t["rate"], Gained=t["gained"], Displaced=t["lost"],
+                     Net=t["net"], Risk="Reallocates stock" if t["lost"] else "No displacement")
+                for i, t in enumerate(self.calls(when), start=1)
+            ]
         if route == "/api/board":
             result = plan(
                 self.data,
@@ -85,11 +95,13 @@ class Desk:
                 q.get("rescue", ""),
                 q.get("detail", ""),
                 q.get("arrival", ""),
+                q.get("quantities"),
             )
             return dict(
                 result,
                 asOf=when,
                 source="SCO" if self.sco else "CSV",
+                gateway=int(os.getenv("FIRLINE_GATEWAY_PORT", "53843")) if self.sco else None,
                 products=self.products,
                 inbound=self.inbound,
                 scores=self.promised,
@@ -209,21 +221,21 @@ def handler(desk):
     return Request
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--sco", action="store_true")
-    parser.add_argument("--port", type=int, default=53842)
+    parser.add_argument("--port", type=int, default=int(os.getenv("FIRLINE_PORT", "53842")))
     parser.add_argument("--weather-port", type=int)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not args.weather_port:
-        args.weather_port = 53844 if args.sco else 53845
+        args.weather_port = int(os.getenv("FIRLINE_WEATHER_PORT", "53844")) if args.sco else 53845
     state = ROOT / ".local"
     data = load_sco() if args.sco else load_tables()
     push = None
     station = None
     history = state / "preview.json"
     if args.sco:
-        from native.install import push_weather
+        from native.install import push_weather, weather_health
 
         push = push_weather
         container = subprocess.check_output(
@@ -235,7 +247,9 @@ def main():
     else:
         station = weather.server(("127.0.0.1", args.weather_port), state / "cursor")
         Thread(target=station.serve_forever, daemon=True).start()
-    climate = Climate(f"http://127.0.0.1:{args.weather_port}", history, push)
+    climate = Climate(
+        f"http://127.0.0.1:{args.weather_port}", history, push, weather_health if args.sco else None
+    )
     climate.sync()
     http = ThreadingHTTPServer(("127.0.0.1", args.port), handler(Desk(data, climate, args.sco)))
     print(

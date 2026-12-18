@@ -10,6 +10,7 @@ import time
 from urllib.parse import urlencode, quote
 
 from engine import ROOT, load_tables, suppliers, totals, fefo
+from firline_lots import lot_tables as lot_tables  # Also used by the 1.0 REST class.
 
 # Ordered by dependency. Names correspond to the contest files, not row IDs.
 MODEL = {
@@ -68,7 +69,7 @@ for order, shipment, owner in [
 def http(path, body=None):
     auth = os.getenv("SCO_USER", "SuperUser") + ":" + os.getenv("SCO_PASSWORD", "SYS")
     loading = body and body.get("query", "").startswith("LOAD DATA")
-    client = HTTPConnection("127.0.0.1", 53843, timeout=630 if loading else 35)
+    client = HTTPConnection("127.0.0.1", int(os.getenv("FIRLINE_GATEWAY_PORT", "53843")), timeout=630 if loading else 35)
     try:
         client.request(
             "POST" if body else "GET",
@@ -188,22 +189,6 @@ def export():
     return result
 
 
-def lot_tables(db):
-    """IRIS Embedded Python queries only inventory and the item catalog."""
-    items = [{"ID": str(row[0])} for row in db.exec("SELECT uid FROM SC_Data.Product")]
-    rows = db.exec(
-        "SELECT uid,siteLocationId,productId,quantity,quantityUom,"
-        "TO_CHAR(expirationDate,'YYYY-MM-DD') FROM SC_Data.ProductInventory"
-    )
-    keys = ("id", "LocationId", "ProductId", "Quantity", "UoM", "ExpirationDate")
-    return {
-        "products": items,
-        "productInventory": [
-            dict(zip(keys, (str(v) if v is not None else "" for v in row))) for row in rows
-        ],
-    }
-
-
 def lot_api(item, day):
     return http("/firline/lots/" + quote(item, safe="") + "?" + urlencode({"asOf": day}))
 
@@ -254,7 +239,7 @@ if sc write "FIRLINE","-ACCOUNT",!""",
     )
     session(
         "SC",
-        """set sc=$SYSTEM.OBJ.Load("/app/iris/Firline.LotAPI.cls","ck")
+        """set sc=$SYSTEM.OBJ.Load("/app/iris/Firline/LotAPI.cls","ck")
 if sc write "FIRLINE","-COMPILED",!""",
         "FIRLINE-COMPILED",
     )
@@ -284,5 +269,17 @@ def verify():
             raise RuntimeError("IRIS REST FEFO mismatch: " + item)
     if plan(loaded)["orders"] != plan(source)["orders"]:
         raise RuntimeError("Allocation differs from snapshot")
+    from planning import rank_calls
+
+    truck = rank_calls(loaded)[0]["id"]
+    full = plan(loaded, arrival=truck)
+    for qty, count in [(228, 267), (229, 268)]:
+        opts = dict(arrival=truck, quantities=f"PART001:{qty},PART003:0")
+        test = plan(loaded, **opts)
+        if test["ready"] != count or test["orders"] != plan(source, **opts)["orders"]:
+            raise RuntimeError("Partial receipt mismatch")
+    if test["gained"] != full["gained"] or test["lost"] != full["lost"]:
+        raise RuntimeError("Smallest shipment changed the covered orders")
+    print("Verified 228 / 229 packs, 267 / 268 ready and the same nine displaced at 229.")
     verify_native()
     print("Verified SCO rows, supplier totals, allocations, IRIS REST lots and native analytics.")

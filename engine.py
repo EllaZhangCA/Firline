@@ -3,14 +3,12 @@
 import csv
 import json
 from collections import defaultdict
-from datetime import date, timedelta
 from pathlib import Path
-from decimal import Decimal, InvalidOperation
+
+from firline_lots import SNAPSHOT, WAREHOUSE, day, fefo as fefo, units
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / ".local" / "dataset"
-SNAPSHOT = "2026-12-11"
-WAREHOUSE = "LOC-WARE-001"
 
 
 def load_tables(folder=DATA):
@@ -27,23 +25,6 @@ def load_sco():
     from bridge import export
 
     return export()
-
-
-def day(value):
-    try:
-        return date.fromisoformat((value or "")[:10]).isoformat()
-    except (ValueError, TypeError):
-        return ""
-
-
-def units(value):
-    try:
-        q = Decimal(str(value))
-        if q.is_finite() and q >= 0 and q == int(q):
-            return int(q)
-    except (ValueError, InvalidOperation):
-        pass
-    return None
 
 
 def suppliers(tables, as_of=SNAPSHOT, basis="committed"):
@@ -169,41 +150,6 @@ def suppliers(tables, as_of=SNAPSHOT, basis="committed"):
             )
         )
     return sorted(results.values(), key=lambda s: (s["rate"] is None, s["rate"] or 0, s["id"]))
-
-
-def fefo(tables, item, as_of=SNAPSHOT):
-    if not isinstance(item, str) or not item or item not in {r["ID"] for r in tables["products"]}:
-        raise ValueError("Supply an exact CrunchCo item ID, e.g. PART004")
-    if day(as_of) != as_of or not SNAPSHOT <= as_of <= "2027-01-31":
-        raise ValueError("Choose a date from 2026-12-11 through 2027-01-31")
-    threshold = (date.fromisoformat(as_of) + timedelta(days=21)).isoformat()
-    rows = []
-    for row in tables["productInventory"]:
-        if row["ProductId"] != item or row["LocationId"] != WAREHOUSE:
-            continue
-        expiry = day(row["ExpirationDate"])
-        qty = units(row["Quantity"])
-        if not expiry or not row["id"] or qty is None or row["UoM"].lower() != "each":
-            reason = "unknown"
-        elif not qty:
-            reason = "empty"
-        elif expiry <= as_of:
-            reason = "expired"
-        elif expiry <= threshold:
-            reason = "too soon"
-        else:
-            reason = "eligible"
-        rows.append(dict(id=row["id"], item=item, qty=qty, expiry=expiry, reason=reason))
-    rows.sort(key=lambda r: (r["expiry"] or "9999", r["id"]))
-    eligible = [r for r in rows if r["reason"] == "eligible"]
-    return dict(
-        item=item,
-        asOf=as_of,
-        after=threshold,
-        lot=eligible[0] if eligible else None,
-        available=sum(r["qty"] for r in eligible),
-        lots=rows,
-    )
 
 
 def totals(rows):

@@ -12,7 +12,7 @@ const date = (value) =>
     : '—';
 const ref = (id) => esc(id.slice(0, 8).toUpperCase());
 const names = { board: 'Dispatch', lots: 'Stock', suppliers: 'Suppliers', weather: 'Humidity' };
-const dashboardURL =
+let dashboardURL =
   'http://127.0.0.1:53843/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Firline/Warehouse.dashboard&WORKLISTS=0&RESIZE=0';
 const symbols = {
   board: 'M2 3H20L23 6V10H2ZM2 13H13V21H2ZM16 13H23V21H16ZM5 6V8H11V6Z',
@@ -72,8 +72,9 @@ let when = '2026-12-11',
   hold = '',
   rescue = '',
   arrival = '',
+  quantities = '',
   version = 0;
-const qs = () => ({ asOf: when, hold, rescue, arrival });
+const qs = () => ({ asOf: when, hold, rescue, arrival, ...(quantities ? { quantities } : {}) });
 const product = (k) => esc(board.products[k] || k);
 const pretty = (k) => product(k).replace(/ \([^)]*\)$/, '');
 let noticeTimer;
@@ -101,6 +102,7 @@ function fail(error, reload = false) {
   }
 }
 async function api(path, params = {}, post = false) {
+  if (window.firlinePreview) return window.firlinePreview(path, params, post);
   const query = new URLSearchParams(params).toString();
   const response = await fetch(
     '/api/' + path + (query ? '?' + query : ''),
@@ -140,6 +142,45 @@ function layout(note, content) {
     ${movable ? scenario() : ''}${content}
   </div>`;
 }
+function matchesLoad(target) {
+  const { quantities } = board.arrival;
+  return Object.keys(target).every((item) => quantities[item] === target[item]);
+}
+function loadPlan() {
+  const { cargo, minimum, quantities, fullReady, boundary } = board.arrival;
+  const canReduce = Object.keys(cargo).some((item) => minimum[item] < cargo[item]);
+  const fields = Object.keys(cargo).sort().map((item) => {
+    const id = esc(item), max = cargo[item], qty = quantities[item], need = minimum[item];
+    const name = pretty(item);
+    const attrs = `data-part="${id}" min="0" max="${max}" step="1" value="${qty}"`;
+    return `<div class="loadPart">
+      <label for="qty-${id}">${name}<small>${need ? `Minimum ${fmt(need)}` : 'None needed'}</small></label>
+      <div class="loadTrack${need ? ' marked' : ''}" style="--need:${100 * need / (max || 1)}%;--fill:${100 * qty / (max || 1)}%">
+        <input type="range" id="range-${id}" aria-label="Adjust ${name}" ${attrs}>
+      </div>
+      <div class="loadCount"><input type="number" inputmode="numeric" id="qty-${id}" aria-label="${name} quantity" required ${attrs}>
+        <span>/ ${fmt(max)}</span></div>
+    </div>`;
+  });
+  const edges = Object.keys(boundary).sort().map((item) => {
+    const last = board.orders.find((o) => o.id === boundary[item]);
+    const less = minimum[item] - 1;
+    const short = matchesLoad({ ...minimum, [item]: less });
+    const customer = button('order', esc(last.customer) + ' ' + icon('up', 13), last.id, 'link');
+    const link = short ? 'Restore ' + fmt(minimum[item]) : 'Test ' + fmt(less);
+    return `<div class="loadEdge${short ? ' atRisk' : ''}">
+      <div>${pretty(item)} · ${short ? 'One short for' : 'Last pick at minimum'} ${customer}</div>
+      ${button('shortLoad', link + ' ' + icon('arrow', 15), item, 'link')}</div>`;
+  });
+  return `<section class="loadPlan" aria-label="Test shipment quantities">
+    <div class="loadHeader"><b>Full load covers ${unit(fullReady, 'order')}</b>
+      <div class="presets">
+        ${canReduce ? `<button data-action="minimum" aria-pressed="${matchesLoad(minimum)}">Use minimum</button>` : ''}
+        <button data-action="full" aria-pressed="${matchesLoad(cargo)}">Full load</button>
+      </div></div>
+    ${fields.join('')}${edges.join('')}
+  </section>`;
+}
 function scenario() {
   const warning =
     when === '2026-12-11'
@@ -154,7 +195,7 @@ function scenario() {
   }
   const common = [...shortages].filter(([k, n]) => n === lost).map(([k]) => pretty(k));
   const action = arrival
-    ? `Receive ${ref(arrival)} in full`
+    ? `${esc(board.arrival.name)} · ${ref(arrival)}`
     : rescue
       ? `Add ${Object.entries(board.supplement)
           .map(([item, n]) => n + ' × ' + pretty(item))
@@ -170,9 +211,10 @@ function scenario() {
   return (
     warning +
     `<div class="scenario"><div>
-    ${label('Simulation')}<b>${msg}</b>
+    ${label(arrival ? 'Receipt test' : 'Simulation')}<b>${msg}</b>
     <p>${details}${rescue && hold ? ' (vs. hold alone)' : ''}</p></div>
-    ${button('reset', 'Clear ' + icon('refresh', 14))}</div>`
+    ${button('reset', 'Clear ' + icon('refresh', 14))}</div>` +
+    (board.arrival?.minimum && page === 'board' ? loadPlan() : '')
   );
 }
 function hero(eyebrow, figure, main, description, actions) {
@@ -457,7 +499,9 @@ function lots() {
         ? 'No unheld lots with over 21 days left.'
         : 'No inventory for this item.',
     (r ? holdButton(r, 'primary') : '') +
-      `<a class="link" href="/api/lots?item=${encodeURIComponent(sku)}&asOf=${when}" target="_blank" rel="noopener">${hold || rescue || arrival ? 'Original JSON' : 'View JSON'} ${icon('up', 14)}</a>`,
+      (window.firlinePreview
+        ? button('showLotJSON', 'View JSON', '', 'link')
+        : `<a class="link" href="/api/lots?item=${encodeURIComponent(sku)}&asOf=${when}" target="_blank" rel="noopener">${hold || rescue || arrival ? 'Original JSON' : 'View JSON'} ${icon('up', 14)}</a>`),
   );
   const source = board.source === 'SCO' ? 'IRIS REST' : 'CSV';
   return layout(
@@ -633,6 +677,25 @@ document.addEventListener('pointerout', (e) => {
   inspectSample(Number(graph.dataset.restore));
   delete graph.dataset.restore;
 });
+function healthLog(h) {
+  if (!h) return '';
+  const last = h.lastSuccess;
+  const ok = last ? `${esc(last.slice(5, 10))} · ${esc(last.slice(11, 19))} UTC` : 'No successful checks';
+  const failed = h.failureRate == null ? '—' : fmt(Math.round(h.failureRate * 10) / 10) + '%';
+  const causes = [['unavailable', 'Station offline'], ['invalid', 'Invalid data'], ['sync', 'Write failed']];
+  return `<section class="paper feedHealth" aria-label="Weather feed checks">
+    <div class="row"><h2>Feed checks</h2>${label(h.source === 'SCO' ? 'SCO production' : 'This replay')}</div>
+    <div class="feedStats">
+      <div><strong>${fmt(h.attempts)}</strong> checked</div>
+      <div><strong>${fmt(h.failures)}</strong> failed · ${failed}</div>
+      <div class="lastOK">${label('Last success')}<code>${ok}</code></div>
+    </div>
+    <div class="feedCauses">${causes.map(([key, text]) =>
+      `<span${h.categories[key] ? ' class="hadError"' : ''}>${text} <b>${fmt(h.categories[key])}</b></span>`
+    ).join('')}</div>
+    ${h.stale ? '<p>Feed statistics unavailable. Check the connection.</p>' : ''}
+    </section>`;
+}
 function climate() {
   const c = board.climate,
     now = c.current,
@@ -666,7 +729,7 @@ function climate() {
     <div class="row"><div>${label(board.source === 'SCO' ? 'SCO issue' : 'Local issue')}<h2>${esc(now?.uid) || 'No open issue'} ${now ? badge(now.status, now.status === 'open' ? 'amber' : 'green') : ''}</h2></div>
     ${button('lot', 'Check gingerbread lots ' + icon('arrow'), 'PART004', 'link')}</div>
     <p>${now?.status === 'open' ? 'Inspect cookies and candy for moisture before packing.' : 'Humidity is below the alert threshold.'}</p>
-    </section><section class="paper log"><div class="row heading"><h2>Readings</h2>${label('Dec 11 / EST')}</div>
+    </section>${healthLog(c.health)}<section class="paper log"><div class="row heading"><h2>Readings</h2>${label('Dec 11 / EST')}</div>
     <div class="scroll"><table><thead><tr><th>Time</th><th>RH</th><th>Issue</th><th>State</th></tr></thead><tbody>
     ${[...c.history]
       .reverse()
@@ -684,7 +747,8 @@ function about() {
     <p>${board.source === 'SCO' ? 'Firline reads SC_Data at startup.' : 'This preview uses CrunchCo CSV files and a local weather log.'} A later plan date changes shelf life and overdue counts. Stock and receipts stay at Dec 11.</p>
     <h3>Dispatch</h3><p>Pick the earliest ship date first. Break ties by order ID. Each order gets all its remaining baskets or none. Forecasts take no stock.</p>
     <h3>Stock</h3><p>Use the earliest expiry with more than 21 days left at shipment. Break ties by lot ID. A test hold takes one lot out of the queue.</p>
-    <h3>Call list</h3><p>Each test starts from the original plan. Assume one shipment arrives in full and stays in date through the last pick. Net ready orders equal newly ready orders minus displaced orders.</p>
+    <h3>Call list</h3><p>Rank trucks by net gain if the full load arrives. Each test starts from the original stock. Assume the delivery stays fresh through the last pick. Subtract displaced orders from newly ready orders to get the net gain.</p>
+    <p>Test receipt lets you change each quantity. Use minimum keeps the exact orders covered by a full truck. The team picks from existing stock first. The last store that needs each item from the truck is the first to run short if one unit is missing.</p>
     <h3>Suppliers</h3><p>Count each purchase order due by Dec 11 once. All lines must arrive by the due date. A partial or missing delivery misses the deadline. Orders with missing or conflicting dates drop out of the comparison.</p>
     <h3>Humidity</h3><p>The station replays 36 simulated outdoor readings. Next reading advances the log. Refresh checks the connection. A humidity alert calls for inspection. Holds are manual.</p>
     ${board.source === 'SCO' ? `<a class="link" href="${esc(dashboardURL)}" target="_blank" rel="noopener">Open native dashboard ↗</a>` : ''}`,
@@ -801,13 +865,14 @@ async function render({ top, cell, focus, ledger, message } = {}) {
         : route === 'suppliers'
           ? api('suppliers', supplier ? { basis, id: supplier } : { basis })
           : route === 'weather' && !tape
-            ? fetch('/data/harrisburg.json').then((r) => r.json())
+            ? fetch('./data/harrisburg.json').then((r) => r.json())
             : null,
     ]);
     if (current !== version) return;
     const enter = page !== route;
     page = route;
     board = summary;
+    if (board.gateway) dashboardURL = dashboardURL.replace(/:\d+\//, ':' + board.gateway + '/');
     data = extra;
     if (route === 'weather' && extra) tape = extra;
     if (route === 'suppliers') supplier = data.selected.id;
@@ -815,7 +880,7 @@ async function render({ top, cell, focus, ledger, message } = {}) {
     document.body.dataset.route = page;
     $('#source').innerHTML =
       board.source === 'CSV'
-        ? sig('archive', 16) + 'CSV preview'
+        ? sig('archive', 16) + (window.firlinePreview ? 'Snapshot demo' : 'CSV preview')
         : `<a href="${esc(dashboardURL)}" target="_blank" rel="noopener" title="Open native dashboard">SCO dashboard ${icon('up', 13)}</a>`;
     paint(enter);
     view.inert = false;
@@ -897,6 +962,37 @@ function lotInfo(id) {
   );
 }
 
+async function testLoad(target, focus) {
+  if (matchesLoad(target)) return;
+  quantities = Object.entries(target).map(([k, n]) => `${k}:${n}`).join(',');
+  clearFilters();
+  filter = 'change';
+  await render({ top: scrollY, focus });
+  if (!view.inert && page === 'board' && arrival && matchesLoad(target)) {
+    const count = Object.values(target).reduce((a, n) => a + n, 0);
+    const same = matchesLoad(board.arrival.minimum);
+    notify(`${unit(count, 'unit')} · ${same ? 'Same ' : ''}${unit(board.ready, 'order')} ready`);
+  }
+}
+function previewCount(el) {
+  const item = el.dataset.part, row = el.closest('.loadPart');
+  const value = el.valueAsNumber;
+  if (!el.validity.valid) return;
+  row.querySelector(el.type === 'range' ? '[type=number]' : '[type=range]').value = value;
+  row.querySelector('.loadTrack').style.setProperty('--fill', 100 * value / (Number(el.max) || 1) + '%');
+  row.classList.toggle('edited', value !== board.arrival.quantities[item]);
+}
+function commitCount(el, next) {
+  const part = el.dataset.part;
+  const current = board.arrival.quantities;
+  if (!el.validity.valid || next?.closest('[data-action]')) {
+    if (!el.validity.valid) notify('Enter a whole number from 0 to ' + el.max);
+    el.value = current[part];
+    previewCount(el);
+    return;
+  }
+  return testLoad({ ...current, [part]: el.valueAsNumber }, '#' + CSS.escape(el.id));
+}
 document.addEventListener('click', async (e) => {
   const link = e.target.closest('nav a,.brand,.yardLink');
   if (link && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) {
@@ -912,6 +1008,7 @@ document.addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-action]');
   if (!btn || btn.getAttribute('aria-disabled') === 'true') return;
   const { action: a, value: v } = btn.dataset;
+  if (a === 'retry' && window.firlinePreview && !board) return location.reload();
   if (a === 'retry') return render({ message: 'Warehouse data loaded' });
   if (a === 'dismiss') {
     $('#alert').hidden = true;
@@ -986,12 +1083,21 @@ document.addEventListener('click', async (e) => {
     rescue = '';
     return go('board', { filter: hold ? 'change' : 'all', message: 'Extra stock removed' });
   }
+  if (['minimum', 'full', 'shortLoad'].includes(a)) {
+    const { cargo, minimum } = board.arrival;
+    const oneLess = a === 'shortLoad';
+    const target = { ...(a === 'full' ? cargo : minimum) };
+    if (oneLess && !matchesLoad({ ...minimum, [v]: minimum[v] - 1 })) target[v]--;
+    const focus = oneLess ? `[data-action=shortLoad][data-value="${CSS.escape(v)}"]` : `[data-action=${a}]`;
+    return testLoad(target, focus);
+  }
   if (['hold', 'reset', 'rescue', 'arrival'].includes(a)) {
     const replacing = !!(hold || rescue || arrival);
+    quantities = '';
     arrival = a === 'arrival' ? v : '';
     if (a !== 'rescue') hold = a === 'hold' ? v : '';
     rescue = a === 'rescue' ? v : '';
-    return go('board', {
+    await go('board', {
       filter: a === 'reset' ? 'all' : 'change',
       message:
         a === 'reset'
@@ -1001,6 +1107,14 @@ document.addEventListener('click', async (e) => {
             : '',
       focus: a === 'reset' ? '.metric[data-value=all]' : '.scenario button',
     });
+    if (a === 'arrival' && !view.inert && page === 'board' && matchMedia('(max-width:960px)').matches) {
+      $('.scenario')?.scrollIntoView({ block: 'start' });
+    }
+    return;
+  }
+  if (a === 'showLotJSON') {
+    sheet(sku, '<pre class="lotJSON">' + esc(JSON.stringify(data, null, 2)) + '</pre>', 'Snapshot · Lot selection');
+    return;
   }
   if (a === 'weather' && !syncing) {
     syncing = station(v);
@@ -1012,6 +1126,7 @@ document.addEventListener('click', async (e) => {
   }
 });
 document.addEventListener('input', (e) => {
+  if (e.target.matches('.loadPart input')) previewCount(e.target);
   if (e.target.id === 'probe') inspectSample(Number(e.target.value));
   if (e.target.id === 'search') {
     cancelDetail();
@@ -1020,8 +1135,12 @@ document.addEventListener('input', (e) => {
     rows();
   }
 });
+document.addEventListener('focusout', (e) => {
+  if (!view.inert && e.target.matches('.loadCount input')) commitCount(e.target, e.relatedTarget);
+});
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.matches('.loadTrack input')) return commitCount(el);
   let message;
   if (el.id === 'date') {
     if (!el.validity.valid || !el.value) {
@@ -1032,7 +1151,7 @@ document.addEventListener('change', (e) => {
     if (when === el.value) return;
     when = el.value;
     if (hold || rescue || arrival) message = 'New plan date · Simulation cleared';
-    hold = rescue = arrival = '';
+    hold = rescue = arrival = quantities = '';
     clearFilters();
   } else if (el.id === 'basis') {
     basis = el.value;
@@ -1056,6 +1175,13 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && pending) cancelDetail();
+  if (e.target.matches('.loadCount input')) {
+    if (e.key === 'Enter') commitCount(e.target);
+    if (e.key === 'Escape') {
+      e.target.value = board.arrival.quantities[e.target.dataset.part];
+      previewCount(e.target);
+    }
+  }
 });
 pane.addEventListener('click', (e) => {
   if (e.target === pane) {

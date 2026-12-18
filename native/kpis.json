@@ -53,5 +53,30 @@
         }
       ]
     }
+  },
+  {
+    "name": "FirlineFeedChecks",
+    "label": "Weather service checks",
+    "description": "Each attempt to refresh warehouse humidity, including failures. Expand by outcome for error counts.",
+    "type": "DeepSee",
+    "baseObject": "Location",
+    "status": "Active",
+    "issueKpi": false,
+    "deepseeKpiSpec": {
+      "namespace": "SC",
+      "cube": "FirlineChecks",
+      "kpiMeasure": "Checks",
+      "valueType": "raw",
+      "kpiConditions": [
+        "[ServiceD].[H1].[ServiceName].&[Firline.WeatherService]"
+      ],
+      "kpiDimensions": [
+        {
+          "name": "outcome",
+          "label": "Outcome",
+          "cubeDimension": "[OutcomeD].[H1].[Outcome]"
+        }
+      ]
+    }
   }
 ]

@@ -1,0 +1,108 @@
+{
+  "name": "Firline",
+  "compatibilityLevel": 1601,
+  "model": {
+    "culture": "en-US",
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "sourceQueryCulture": "en-US",
+    "tables": [
+      {
+        "name": "Calls",
+        "description": "One simulated receipt per shipment, evaluated from the same Dec 11 stock.",
+        "columns": [
+          {
+            "name": "Rank",
+            "dataType": "int64",
+            "sourceColumn": "Rank",
+            "summarizeBy": "none",
+            "formatString": "0"
+          },
+          {
+            "name": "Shipment",
+            "dataType": "string",
+            "sourceColumn": "Shipment",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Supplier",
+            "dataType": "string",
+            "sourceColumn": "Supplier",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "ETA",
+            "dataType": "string",
+            "sourceColumn": "ETA",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "OnTimePct",
+            "dataType": "double",
+            "sourceColumn": "OnTimePct",
+            "summarizeBy": "none",
+            "formatString": "0.0%"
+          },
+          {
+            "name": "Gained",
+            "dataType": "int64",
+            "sourceColumn": "Gained",
+            "summarizeBy": "none",
+            "formatString": "0"
+          },
+          {
+            "name": "Displaced",
+            "dataType": "int64",
+            "sourceColumn": "Displaced",
+            "summarizeBy": "none",
+            "formatString": "0"
+          },
+          {
+            "name": "Net",
+            "dataType": "int64",
+            "sourceColumn": "Net",
+            "summarizeBy": "none",
+            "formatString": "0"
+          },
+          {
+            "name": "Risk",
+            "dataType": "string",
+            "sourceColumn": "Risk",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Calls",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Payload = Json.Document(Web.Contents(\"http://127.0.0.1:53842/api/bi\")),",
+                "    Shipments = Table.FromRecords(Payload),",
+                "    Typed = Table.TransformColumnTypes(Shipments, {{\"Rank\", Int64.Type}, {\"Shipment\", type text}, {\"Supplier\", type text}, {\"ETA\", type text}, {\"OnTimePct\", type number}, {\"Gained\", Int64.Type}, {\"Displaced\", Int64.Type}, {\"Net\", Int64.Type}, {\"Risk\", type text}}, \"en-US\"),",
+                "    Rates = Table.TransformColumns(Typed, {{\"OnTimePct\", each _ / 100, type number}})",
+                "in",
+                "    Rates"
+              ]
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "Best net gain",
+            "expression": "MAX('Calls'[Net])",
+            "formatString": "0",
+            "description": "The largest net increase from one delivery in the current selection."
+          }
+        ]
+      }
+    ],
+    "annotations": [
+      {
+        "name": "PBI_QueryOrder",
+        "value": "[\"Calls\"]"
+      }
+    ]
+  }
+}

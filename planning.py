@@ -168,7 +168,7 @@ def _stock(rows):
     return lots
 
 
-def _allocate(pending, lots, hold="", rescue="", detail=""):
+def _allocate(pending, lots, hold="", rescue="", detail="", *, receipt=None):
     # Never mutate the supplied snapshot. An unfillable order reserves nothing.
     remaining = {key: q for group in lots.values() for _, key, q in group}
     orders = []
@@ -206,6 +206,11 @@ def _allocate(pending, lots, hold="", rescue="", detail=""):
                 state = "ready"
                 for pick in picks:
                     remaining[pick["lot"]] -= pick["qty"]
+                    if receipt is not None and isinstance(pick["lot"], tuple):
+                        # Count only committed picks. The last order using this
+                        # item is the first one to fail if one less unit arrives.
+                        receipt["minimum"][pick["item"]] += pick["qty"]
+                        receipt["boundary"][pick["item"]] = key
                 if key == rescue:
                     for item, qty in supplement.items():
                         picks.append({"item": item, "lot": "EXPEDITE", "qty": qty, "expiry": ""})
@@ -261,12 +266,29 @@ def candidates(tables, as_of):
     return {k: v for k, v in result.items() if k not in bad and sum(v["cargo"].values())}
 
 
-def _with_delivery(lots, shipment):
+def _with_delivery(lots, shipment, quantities=None):
     expanded = defaultdict(list, lots)
-    for item, qty in shipment["cargo"].items():
-        # The unverified receipt is a last resort, behind all real eligible lots.
-        expanded[item] = [*lots.get(item, ()), ("9999-12-31", "INBOUND-" + item, qty)]
+    for item, qty in (shipment["cargo"] if quantities is None else quantities).items():
+        # Pick each test receipt last. A tuple key cannot clash with an actual lot ID.
+        expanded[item] = [*lots.get(item, ()), ("9999-12-31", (item,), qty)]
     return expanded
+
+
+def _quantities(cargo, text):
+    """An explicit test receipt must cover the entire manifest, including zeros."""
+    if text is None:
+        return dict(cargo)
+    result = {}
+    for entry in text.split(","):
+        item, _, count = entry.partition(":")
+        if item not in cargo or item in result or not count.isascii() or not count.isdigit():
+            raise ValueError("Provide one whole quantity per item in the shipment")
+        if len(count) > len(str(cargo[item])) or int(count) > cargo[item]:
+            raise ValueError("Quantity exceeds shipment amount")
+        result[item] = int(count)
+    if result.keys() != cargo.keys():
+        raise ValueError("Include every item in the shipment")
+    return result
 
 
 def rank_calls(tables, as_of=SNAPSHOT):
@@ -289,8 +311,8 @@ def rank_calls(tables, as_of=SNAPSHOT):
     return sorted(ranked, key=lambda r: (-r["net"], r["lost"], r["eta"], r["id"]))
 
 
-def plan(tables, as_of=SNAPSHOT, hold="", rescue="", detail="", arrival=""):
-    """Simulate one held lot, one targeted expedite and optional sales order drill-down.
+def plan(tables, as_of=SNAPSHOT, hold="", rescue="", detail="", arrival="", quantities=None):
+    """Simulate a hold, targeted expedite or full/partial truck and drill down.
 
     The comparison for a rescue includes the same held lot on both sides.
     Without a rescue the comparison is against the unmodified snapshot plan.
@@ -308,16 +330,32 @@ def plan(tables, as_of=SNAPSHOT, hold="", rescue="", detail="", arrival=""):
         raise ValueError("Unknown outstanding order")
 
     delivery = None
+    if quantities is not None and not arrival:
+        raise ValueError("Choose a shipment before setting quantities")
     if arrival:
         delivery = candidates(tables, as_of).get(arrival)
         if not delivery or hold or rescue:
             raise ValueError("Choose one eligible inbound shipment as a standalone scenario")
-    stock = _with_delivery(lots, delivery) if delivery else lots
-    orders, selected, supplement = _allocate(pending, stock, hold, rescue, detail)
-    if selected and delivery:
-        for pick in selected["picks"]:
-            if pick["lot"].startswith("INBOUND-"):
-                pick.update(lot="INBOUND " + arrival, expiry="")
+        cargo = delivery["cargo"]
+        received = _quantities(cargo, quantities)
+        # Full-load consumption is the minimum to preserve the same ready IDs.
+        # Removing unused units changes no successful pick and cannot unblock a
+        # skipped order. Removing a used unit breaks that item's last pick.
+        delivery.update(quantities=received, minimum=dict.fromkeys(cargo, 0), boundary={})
+        orders, selected, supplement = _allocate(
+            pending, _with_delivery(lots, delivery), detail=detail, receipt=delivery
+        )
+        delivery["fullReady"] = sum(o["state"] == "ready" for o in orders)
+        if received != dict(cargo):
+            orders, selected, supplement = _allocate(
+                pending, _with_delivery(lots, delivery, received), detail=detail
+            )
+        if selected:
+            for pick in selected["picks"]:
+                if isinstance(pick["lot"], tuple):
+                    pick.update(lot="INBOUND " + arrival, expiry="")
+    else:
+        orders, selected, supplement = _allocate(pending, lots, hold, rescue, detail)
     if rescue and not supplement:
         raise ValueError("Expedite requires a blocked order")
     if hold or rescue or arrival:

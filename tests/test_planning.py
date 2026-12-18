@@ -76,7 +76,65 @@ def _ship(data, key, qty, day=SNAPSHOT, status="Shipped"):
     )
 
 
+def _inbound(data, *lines):
+    data["suppliers"] = [{"ID": "Mill", "Name": "Test mill"}]
+    data["supplyShipments"] = [
+        dict(ID="Truck", SupplierId="Mill", DestinationId=WAREHOUSE, Status="Shipped",
+             ShipDate="2026-12-08", ETA=SNAPSHOT, DeliveryDate="")
+    ]
+    data["supplyShipmentLines"] = [
+        dict(ShipmentId="Truck", ProductId=item, OrderId="PO", Quantity=str(qty), UoM="Each")
+        for item, qty in lines
+    ]
+
+
 class Allocation(unittest.TestCase):
+    def test_partial_receipt_tracks_the_same_orders_not_just_the_count(self):
+        data = _fixture("Tray", "Box")
+        # A full load releases A but displaces B. With one less, B fits instead.
+        _inbound(data, ("C", 1), ("P", 3))
+        original = copy.deepcopy(data)
+        full = plan(data, arrival="Truck", detail="A")
+        none = plan(data, arrival="Truck", quantities="P:0,C:0", detail="A")
+        self.assertEqual(full["ready"], none["ready"])
+        self.assertEqual((full["gained"], full["lost"]), (["A"], ["B"]))
+        self.assertEqual(full["arrival"]["minimum"], {"C": 1, "P": 0})
+        self.assertEqual(full["arrival"]["boundary"], {"C": "A"})
+        self.assertEqual(none["arrival"]["minimum"], full["arrival"]["minimum"])
+        self.assertEqual(none["detail"]["picks"], [])
+        self.assertEqual(none["orders"], plan(data)["orders"])
+        self.assertEqual(data, original)
+
+    def test_minimum_excludes_failed_picks_and_uses_eligible_stock_first(self):
+        data = _fixture("Tray", "Box", "Box", "Tray")
+        data["productInventory"] = [_lot("Cookies"), _lot("TooSoon", "P", 5, "2027-01-01")]
+        _inbound(data, ("C", 1), ("P", 5), ("C", 3))
+        full = plan(data, arrival="Truck")
+        self.assertEqual(full["ready"], 3)
+        self.assertEqual(full["arrival"]["minimum"], {"C": 3, "P": 2})
+        self.assertEqual(full["arrival"]["boundary"], {"C": "C", "P": "C"})
+        minimum = plan(data, arrival="Truck", detail="C", quantities="C:3,P:2")
+        self.assertEqual(minimum["arrival"]["cargo"], {"C": 4, "P": 5})
+        self.assertEqual(minimum["arrival"]["quantities"], {"C": 3, "P": 2})
+        self.assertEqual(minimum["orders"][2]["state"], "ready")
+        self.assertEqual([p["lot"] for p in minimum["detail"]["picks"]], ["INBOUND Truck"] * 2)
+        for quantities in ["C:2,P:2", "C:3,P:1"]:
+            less = plan(data, arrival="Truck", quantities=quantities)
+            self.assertEqual(less["orders"][2]["state"], "blocked")
+            self.assertEqual(less["arrival"]["fullReady"], 3)
+
+    def test_reject_invalid_receipt_quantities(self):
+        data = _fixture("Box")
+        _inbound(data, ("C", 5), ("P", 2))
+        for text in (
+            "", "C:5", "C:1,P:1,C:1", "C:1,P:1,X:0", "C:5,P:3", "C:-1,P:0",
+            "C:1,P:", "C:1.5,P:1", "C:+2,P:0", "C:1,P:1:2", "C:1,P:1,",
+        ):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                plan(data, arrival="Truck", quantities=text)
+        with self.assertRaises(ValueError):
+            plan(data, quantities="C:1,P:1")
+
     def test_dispatch_cutoff_and_completed_partial(self):
         data = _fixture("Box", "Box")
         data["salesOrderLines"][0]["Quantity"] = "3"
@@ -220,6 +278,24 @@ class Allocation(unittest.TestCase):
     (DATA / "salesOrders.csv").exists(), "Run python setup.py data to check CrunchCo"
 )
 class SnapshotReconciliation(unittest.TestCase):
+    def test_harvest_hollow_call(self):
+        data = load_tables()
+        truck = "5b2b1e26-e10d-48fc-90d2-22e30e4f4551"
+        order = "81e74160-ad85-4bfe-9bcd-81252975a0f3"
+        full = plan(data, arrival=truck)
+        self.assertEqual(full["arrival"]["minimum"], {"PART001": 229, "PART003": 0})
+        self.assertEqual(full["arrival"]["boundary"], {"PART001": order})
+        self.assertEqual((full["ready"], len(full["gained"]), len(full["lost"])), (268, 104, 9))
+        for cookies in (0, 135, 270):
+            with self.subTest(cookies=cookies):
+                enough = plan(data, arrival=truck, quantities=f"PART001:229,PART003:{cookies}")
+                short = plan(data, arrival=truck, quantities=f"PART001:228,PART003:{cookies}", detail=order)
+                self.assertEqual(enough["gained"], full["gained"])
+                self.assertEqual(enough["lost"], full["lost"])
+                self.assertEqual(short["ready"], 267)
+                self.assertEqual(set(full["gained"]) - set(short["gained"]), {order})
+                self.assertEqual(short["detail"]["picks"], [])
+
     def test_first_shortfall(self):
         data = load_tables()
         result = plan(data)

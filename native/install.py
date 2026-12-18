@@ -15,6 +15,7 @@ import subprocess
 from tempfile import NamedTemporaryFile
 from threading import Lock
 
+from climate import ERRORS, check_event, health
 from engine import ROOT, SNAPSHOT, WAREHOUSE, fefo, load_sco, suppliers, totals
 
 CONFIG = Path(__file__).with_name("kpis.json")
@@ -91,7 +92,7 @@ def _api(path, method="GET", body=None, missing_ok=False):
         os.getenv("SCO_PASSWORD", "SYS"),
     )
     auth = base64.b64encode(f"{user}:{password}".encode()).decode()
-    client = http.client.HTTPConnection("127.0.0.1", 53843, timeout=35)
+    client = http.client.HTTPConnection("127.0.0.1", int(os.getenv("FIRLINE_GATEWAY_PORT", "53843")), timeout=35)
     try:
         payload = None if body is None else json.dumps(body).encode()
         client.request(
@@ -258,8 +259,51 @@ def push_weather(reading):
         return dict(event, uid=event["uid"] or None)
 
 
+def weather_health(events=()):
+    """Deliver a retryable batch to SC and read counts back from the production's facts."""
+    from bridge import sql
+
+    for item in events:
+        if (
+            set(item) != {"key", "at", "outcome"}
+            or not re.fullmatch(r"[0-9a-f]{32}", item["key"])
+            or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", item["at"])
+            or item["outcome"] not in ("ok", *ERRORS)
+        ):
+            raise ValueError("Invalid production check")
+    with WRITE_LOCK:
+        for start in range(0, len(events), 16):
+            payload = dict(operation="check", events=events[start : start + 16])
+            encoded = base64.b64encode(json.dumps(payload).encode()).decode()
+            _session(f'##class(Firline.WeatherService).Ingest("{encoded}")')
+        rows = sql(
+            "SELECT Outcome, COUNT(*) AS n, MAX(EndedUTC) AS stamp, MAX(ID) AS seq "
+            "FROM Firline.ServiceCheck WHERE ServiceName='Firline.WeatherService' GROUP BY Outcome"
+        )
+    counts = {row["outcome"]: int(row["n"]) for row in rows}
+    stamps = {row["outcome"]: row["stamp"] for row in rows}
+    last = max(rows, key=lambda r: int(r["seq"]))["outcome"] if rows else None
+    return health(
+        "SCO", sum(counts.values()), counts, stamps.get("ok"),
+        max((stamps[k] for k in ERRORS if k in stamps), default=None), last,
+    )
+
+
+def _verify_checks():
+    state = weather_health()
+    expected = dict(state["categories"], ok=state["attempts"] - state["failures"])
+    checks = _values("FirlineFeedChecks?expandDimension=outcome")
+    measured = {row["label"]: row["value"] for row in checks if row["value"]}
+    if (
+        measured != {name: n for name, n in expected.items() if n}
+        or _scalar("FirlineFeedChecks") != state["attempts"]
+    ):
+        raise RuntimeError("Production checks differ from SCBI outcome counts")
+    print("Weather checks verified", state)
+
+
 def _reading():
-    client = http.client.HTTPConnection("127.0.0.1", 53844, timeout=5)
+    client = http.client.HTTPConnection("127.0.0.1", int(os.getenv("FIRLINE_WEATHER_PORT", "53844")), timeout=5)
     try:
         client.request("GET", "/reading")
         response = client.getresponse()
@@ -307,6 +351,7 @@ if 'sc do $System.Status.DisplayError(sc)""",
     _session("##class(Firline.Loader).Configure()")
     _definitions()
     print("SC weather receipt", push_weather(_reading()))
+    weather_health([check_event("ok")])
 
 
 def verify():
@@ -315,6 +360,7 @@ def verify():
     tables = load_sco()
     expected = suppliers(tables, SNAPSHOT)
     scores = kpis()
+    _verify_checks()
     actual = {row["label"]: row for row in scores["suppliers"]}
     actual["overall"] = scores["total"]
     for supplier in [*expected, dict(totals(expected), id="overall")]:

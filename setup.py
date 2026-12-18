@@ -49,10 +49,10 @@ def fetch(repo, rev, target, manifest):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["data", "prepare", "sco", "verify"])
+    parser.add_argument("command", choices=["data", "prepare", "sco", "verify", "start"])
     args = parser.parse_args()
     fetch(STARTER, REV, DATA, "dataset.sha256")
-    if args.command in ("prepare", "sco"):
+    if args.command in ("prepare", "sco", "start"):
         folder = ROOT / ".local" / "gateway"
         fetch(CE, CE_REV, folder, "gateway.sha256")
         dest = ROOT / ".local" / "webgateway"
@@ -69,12 +69,19 @@ def main():
                         b"Server_Response_Timeout=60\n", b"Server_Response_Timeout=600\n"
                     )
                 (dest / name).write_bytes(raw)
-    if args.command in ("sco", "verify"):
+    if args.command in ("sco", "verify", "start"):
         import bridge
 
-        if args.command == "sco":
+        if args.command in ("sco", "start"):
+            import subprocess
+
+            subprocess.run(["docker", "compose", "config", "--quiet"], cwd=ROOT, check=True)
             bridge.install()
         bridge.verify()
+        if args.command == "start":
+            import run
+
+            run.main(["--sco"])
 
 
 if __name__ == "__main__":

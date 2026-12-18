@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache" version="25">
+  <Document name="firline-lots.ZPM">
+    <Module>
+      <Name>firline-lots</Name>
+      <Version>1.1.0</Version>
+      <Description>Read-only first-expiring lot selection for the CrunchCo warehouse in SCO.</Description>
+      <Author>
+        <Organization>Firline contributors</Organization>
+        <License>MIT</License>
+      </Author>
+      <Packaging>module</Packaging>
+      <SystemRequirements Version=">=2022.1"/>
+      <SourcesRoot>.</SourcesRoot>
+      <Resource Name="Firline.LotAPI.CLS" Directory="iris"/>
+      <FileCopy Name="firline_lots.py" Target="${mgrdir}python/firline_lots.py"/>
+      <WebApplication Name="/firline" NameSpace="{$namespace}"
+                      DispatchClass="Firline.LotAPI" AutheEnabled="32" Enabled="1"/>
+    </Module>
+  </Document>
+</Export>

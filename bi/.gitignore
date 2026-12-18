@@ -1,0 +1,5 @@
+**/.pbi/
+*.pbix
+*.pbit
+*.abf
+*.user

@@ -106,11 +106,37 @@ class ModelContract(unittest.TestCase):
             for metric in re.findall(r"\[Measures\]\.\[(\w+)\]", mdx):
                 self.assertIn(metric, measures)
         widgets = library.findall("dashboard/widget")
-        self.assertEqual(len(widgets), 4)
+        self.assertEqual(len(widgets), 5)
         self.assertEqual({w.get("dataSource") for w in widgets}, pivots)
 
 
 class IssueContract(unittest.TestCase):
+    def test_checks_drop_neither_retries_nor_error_categories(self):
+        rows = [
+            dict(outcome="ok", n=10, stamp="2026-12-18T10:20:11Z", seq=13),
+            dict(outcome="invalid", n=1, stamp="2026-12-18T10:19:05Z", seq=9),
+            dict(outcome="sync", n=2, stamp="2026-12-18T10:20:10Z", seq=12),
+        ]
+        with patch("bridge.sql", return_value=rows):
+            state = native.weather_health()
+            self.assertEqual(state["failureRate"], 23.1)
+            self.assertEqual(state["lastOutcome"], "ok")
+            self.assertEqual(state["lastSuccess"], rows[0]["stamp"])
+            self.assertEqual(state["lastFailure"], rows[2]["stamp"])
+            self.assertEqual(state["categories"], {"invalid": 1, "sync": 2, "unavailable": 0})
+            bad = [{"label": "ok", "value": 13}]
+            with patch.object(native, "_values", return_value=bad):
+                with self.assertRaisesRegex(RuntimeError, "SCBI outcome counts"):
+                    native._verify_checks()
+
+    def test_check_metadata_only(self):
+        event = native.check_event("ok")
+        with patch.object(native, "_session") as command:
+            for change in ({"payload": "raw"}, {"key": "untrusted"}, {"outcome": "unknown"}):
+                with self.assertRaises(ValueError):
+                    native.weather_health([event | change])
+            command.assert_not_called()
+
     def test_threshold_retries_and_recovery(self):
         uid = "FL-RH-W01"
         event = {"uid": uid, "status": "open", "at": "2026-12-11T06:00:00"}

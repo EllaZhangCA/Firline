@@ -1,5 +1,5 @@
 /// An adapterless service. The host sends a JSON observation from the external HTTP replay.
-Class Firline.WeatherService Extends Ens.BusinessService [ DependsOn = Firline.Observation ]
+Class Firline.WeatherService Extends Ens.BusinessService [ DependsOn = (Firline.Observation, Firline.ServiceCheck) ]
 {
 Parameter ADAPTER = "";
 
@@ -9,7 +9,12 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
     Lock +^FirlineClimateWrite:5
     If '$TEST { Quit $$$ERROR($$$GeneralError,"Humidity service busy") }
     Try {
-        Set sc=..Record(pInput,.pOutput)
+        If pInput.operation="check" {
+            Set sc=##class(Firline.ServiceCheck).Record("Firline.WeatherService",pInput.events)
+            Set pOutput={}
+        } Else {
+            Set sc=..Record(pInput,.pOutput)
+        }
     } Catch ex {
         Set sc=ex.AsStatus()
     }
@@ -74,13 +79,14 @@ ClassMethod Summary(row As Firline.Observation) As %DynamicObject
 }
 
 /// Invoke the configured SC production and synchronously rebuild before reading SCBI.
-ClassMethod Ingest(encoded As %String(MAXLEN = 1024)) As %Status
+ClassMethod Ingest(encoded As %String(MAXLEN = 8192)) As %Status
 {
     Set input=##class(%DynamicObject).%FromJSON($System.Encryption.Base64Decode(encoded))
     Set sc=##class(Ens.Director).CreateBusinessService("Firline.WeatherService",.service)
     Quit:$$$ISERR(sc) sc
     Set sc=service.ProcessInput(input,.output)
     Quit:$$$ISERR(sc) sc
+    Quit:input.operation="check" sc
     Set sc=##class(%DeepSee.Utils).%BuildCube("FirlineClimate",0,0)
     If $$$ISOK(sc) { Write !,"FL_OBS=",output.%ToJSON(),! }
     Quit sc

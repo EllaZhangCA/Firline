@@ -11,7 +11,7 @@ services:
     hostname: webgateway
     depends_on: [sco]
     ports:
-      - "127.0.0.1:53843:80"
+      - "127.0.0.1:${FIRLINE_GATEWAY_PORT:-53843}:80"
     environment:
       ISC_DATA_DIRECTORY: /webgateway-shared/durable
       ISC_CSP_CONF_FILE: /webgateway-shared/CSP.conf
@@ -22,7 +22,7 @@ services:
     image: python:3.12-alpine
     command: ["python", "-B", "/app/weather.py", "--container"]
     ports:
-      - "127.0.0.1:53844:8080"
+      - "127.0.0.1:${FIRLINE_WEATHER_PORT:-53844}:8080"
     volumes:
       - ./weather.py:/app/weather.py:ro
       - ./data:/app/data:ro

@@ -61,6 +61,28 @@ those extra units meet the shelf-life cutoff. The pick list labels them
 because the newly packed order may use other scarce stock. If a hold is
 also active, the expedite comparison keeps the same lot on hold in both runs.
 
+## Minimum load
+
+If Sam can get only part of a shipment, which products should he request?
+The call list starts with a full truck. Every eligible lot already on the
+shelf comes before the truck, regardless of expiry. Only accepted whole
+orders consume stock. Firline records how many units each accepted pick
+takes from the truck, grouped by product, and which order uses the last one.
+
+Replay the queue with just these amounts. At each step every previously
+accepted order can still take its original picks. A previously blocked
+order cannot gain stock by reducing the shipment. The crew gets the same
+order IDs. One unit below a positive minimum, the last order that needed
+that component loses its pick. A later order might then use that stock.
+The total alone cannot prove that the same stores are covered.
+
+For Harvest Hollow shipment `5b2b1e26`, compare [the minimum](images/minimum.png)
+with 228 packs of candy canes and no cookies. Order `81e74160` for Hearthside
+Gifts drops out. It needs two packs and only one remains. At 229 packs,
+the original 268 orders are covered again, with nine displaced from the
+starting plan. This is the minimum for the same picks under Firline's
+priority rule. It does not optimize over alternative picking sequences.
+
 ## Verify locally
 
 From the project root, use Python 3.10 or newer.

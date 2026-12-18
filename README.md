@@ -1,10 +1,14 @@
 # Firline · CrunchCo dispatch
 
-**TL;DR** CrunchCo can pack 173 of 504 orders on Dec 11. If Harvest Hollow’s truck arrives, the crew can pack 104 more orders, but nine others will run short of gingerbread. Firline shows which nine and why. The new total is 268.
+**TL;DR** Ask Harvest Hollow for 229 packs of candy canes. On the Dec 11 snapshot, those packs alone cover the same 268 orders as the whole truck. That’s 104 newly covered orders and nine that lose their gingerbread. Firline shows Sam which stores to call before promising ship dates.
 
-[Install with SCO](#install-with-sco) · [Run the CSV preview](#run-the-csv-preview) · [See the test results](docs/verification.md)
+[Try Firline in your browser](https://ellazhangca.github.io/Firline/) · [Install with SCO](#install-with-sco) · [Test results](docs/verification.md)
 
-![Orders waiting to ship and the first pick of the day](docs/images/board.png)
+**Try it in a minute.** Open **Call list → Test receipt** on the first truck. Choose **Use minimum**. The cookies can wait. Click **Test 228** and open **Hearthside Gifts** to see where the last pack goes. **Restore 229** brings the order back.
+
+The online demo runs the [same allocation engine](planning.py) on the public CrunchCo snapshot in your browser. No login. Each tab gets a fresh weather replay. Use the SCO install below for IRIS REST, the native dashboard and persistent issues.
+
+![How much of the truck does the crew need to pack the same 268 orders?](docs/images/minimum.png)
 
 ## The Dec 11 shift
 
@@ -31,15 +35,12 @@ Use a clean checkout, Python 3.10+, Linux containers and Docker Compose v2+. All
 Check that `docker version` lists a server and `docker compose version` works. Run beside [compose.yaml](compose.yaml), using `python3` if needed. Stop on errors.
 
 ```sh
-python setup.py prepare
-docker compose config --quiet
-python setup.py sco
-python run.py --sco
+python setup.py start
 ```
 
 Check the ID counts, `PART004` SQL results, weather receipt and verification message. SCO mode reads `SC_Data` at startup and queries IRIS for lots, with no CSV fallback.
 
-Open [Firline](http://127.0.0.1:53842) and choose [**SCO dashboard**](http://127.0.0.1:53843/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Firline/Warehouse.dashboard&WORKLISTS=0&RESIZE=0). [Four panels](docs/images/native.png) show supplier scores, deliveries, stock and humidity.
+Open [Firline](http://127.0.0.1:53842) and choose [**SCO dashboard**](http://127.0.0.1:53843/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Firline/Warehouse.dashboard&WORKLISTS=0&RESIZE=0). [Five panels](docs/images/native.png) show supplier scores, deliveries, stock, humidity and weather service failures.
 
 In a second terminal, run `python setup.py verify` for [native checks](native/README.md) covering row counts, orders, REST results, KPIs, issues, stock and dashboard registration.
 
@@ -47,8 +48,13 @@ In a second terminal, run `python setup.py verify` for [native checks](native/RE
 
 * Compose uses project `firline50` and the [official starter](https://openexchange.intersystems.com/package/sc-developer-contest-setup) image tags. Docker access is enough. No sudo or IPM required.
 * The demo binds to loopback only. The database port stays internal. Setup clears initial password expiry for SuperUser and CSPSystem in this container. Override the client defaults (`SuperUser` / `SYS`) with `SCO_USER` and `SCO_PASSWORD`.
-* Use `docker compose stop` and `docker compose start`. Recreating containers loses the database and replay position. For another installation, stop the first and change `COMPOSE_PROJECT_NAME` in a fresh checkout.
+* Stop the desk with Ctrl+C. Use `docker compose stop` to preserve the database. To resume, run `docker compose start`, wait for healthy services and run `python run.py --sco`. Recreating containers loses the database and replay position.
+* For a second installation use a fresh checkout and set `COMPOSE_PROJECT_NAME`, `FIRLINE_PORT`, `FIRLINE_GATEWAY_PORT` and `FIRLINE_WEATHER_PORT` in the shell before starting. Use those ports in local links and the Power BI query.
 * If an import fails, run `docker compose ps` and `docker compose logs --tail 80 sco webgateway weather`. Check the failing table and `%SQL_Diag.Message` in SC. Let active loads finish before retrying. The [loader](bridge.py) maps CSV headers to installed columns, rejects unrelated rows and loads missing UIDs in dependency order.
+
+### Install only the lot API with IPM
+
+On a separate SCO instance with CrunchCo data and IPM, copy the [IPM archive](https://ellazhangca.github.io/Firline/firline-lots-1.1.0.tgz) into the SCO container at `/tmp/firline-lots-1.1.0.tgz`. In an IRIS terminal in `SC`, run `zpm "load /tmp/firline-lots-1.1.0.tgz"`. After registry publication the alternative is `zpm "install firline-lots"`. Check `zpm "list"`, then run `python ipm/check.py --port 53843` from the checkout. Expect 93 units from lot `7c6c1fec`. [Full instructions](docs/ipm.md)
 
 ## Run the CSV preview
 
@@ -66,9 +72,13 @@ Open [Firline](http://127.0.0.1:53842). The preview serves simulated weather on 
 
 The Dec 11, 2026 snapshot leaves 916 unshipped baskets. Firline [allocates stock](docs/planning.md) in ship date order only when every remaining basket fits. The 38 forecast rows reserve nothing.
 
-**Lot choice.** Use positive stock with more than 21 local calendar days left on the shipping date. Pick the earliest expiry first, then the lowest lot ID. A known item with no eligible lot returns HTTP 200 with `lot: null`. Invalid dates or item IDs return 400. Compare [preview JSON](http://127.0.0.1:53842/api/lots?item=PART004&asOf=2026-12-11) with [IRIS REST](http://127.0.0.1:53843/firline/lots/PART004?asOf=2026-12-11) and the [Embedded Python code](iris/Firline.LotAPI.cls).
+**Lot choice.** Use positive stock with more than 21 local calendar days left on the shipping date. Pick the earliest expiry first, then the lowest lot ID. A known item with no eligible lot returns HTTP 200 with `lot: null`. Invalid dates or item IDs return 400. Compare [preview JSON](http://127.0.0.1:53842/api/lots?item=PART004&asOf=2026-12-11) with [IRIS REST](http://127.0.0.1:53843/firline/lots/PART004?asOf=2026-12-11) and the [Embedded Python code](iris/Firline/LotAPI.cls).
 
 **Call order.** Firline tests [56 shipments](http://127.0.0.1:53842/api/calls?asOf=2026-12-11) with an ETA by Dec 11. Each trial starts from the original plan and uses eligible stock first. Rank by net orders gained, then fewer displaced orders, earlier ETA and shipment ID. Harvest Hollow and Cocoa Ridge both net 95 orders. The shipment ID breaks the tie.
+
+**Minimum load.** Existing lots come first. Firline keeps a count of every pack picked from the simulated truck. Those counts reproduce the same set of ready orders under this allocation rule. Try one fewer and the last order using that component can no longer take its full pick. [Receipt calculations and limits](docs/planning.md#minimum-load)
+
+**If the crew has already started picking**, open the [Power BI report](bi/README.md) and select **No displacement**. Prairie Crunch Snacks can add 58 orders without taking stock from any of the original 173. Each row tests one truck against the same starting inventory.
 
 ## How supplier delivery is scored
 
@@ -91,9 +101,11 @@ A separate [weather container](weather.py) serves [36 simulated outdoor readings
 
 From W01, choose **Next reading** four times. W02 and W03 keep the first issue open. W04 closes it at 67%. W05 opens `FL-RH-W05` at 75%. Run `python setup.py verify`, then compare the five observations on the [native dashboard](docs/images/native.png) with the [issue log](docs/images/humidity.png). The replay ends at W36.
 
+**Is the station still reporting?** Choose **Simulate outage**, then **Refresh**. The issue stays open, the failure count increases by one and the weather service records the recovery. The [native dashboard](native/README.md#weather-service-errors) groups failures by cause.
+
 ## Limits and tests
 
-Advancing to Jan 31, 2027 ages the same stock and backlog. Earlier inventory is unavailable. Recipes use one level and whole units (`Each`). Test receipts assume full delivery and freshness through the last pick.
+Advancing to Jan 31, 2027 ages the same stock and backlog. Earlier inventory is unavailable. Recipes use one level and whole units (`Each`). The call ranking assumes a full load. Partial receipts use the quantities you enter. Both assume the new stock stays fresh through the last pick.
 
 “Ready” covers stock availability. The warehouse still needs staff and a carrier. Tests change the plan on screen, leaving the inventory records intact. A humidity alert prompts an inspection.
 
@@ -114,6 +126,10 @@ Both tests advance to W05. The SCO test closes the first issue and opens another
 
 To repeat the browser checks on SCO at W05 without advancing the replay, run `node tests/browser.cjs 53842 .local/screens --sco --read-only`. This mode blocks all writes from the browser.
 
+### Browser trial
+
+To check the [hosted demo](https://ellazhangca.github.io/Firline/), run `node tests/trial.cjs https://ellazhangca.github.io/Firline/` after installing the browser test dependency. The test visits twice with separate histories and checks desktop and mobile layouts. For a local build run `python setup.py data`, then `python demo/build.py` into an empty `.local/site/Firline` and `python -m http.server 53864 --bind 127.0.0.1 --directory .local/site`. Open [the local trial](http://127.0.0.1:53864/Firline/). The worker loads Pyodide from jsDelivr and reads a verified subset of the public contest files. [Credits](demo/NOTICE.txt)
+
 ## Sources and license
 
 Setup downloads the pinned [CrunchCo dataset](https://github.com/isc-chlangle/sc-developer-contest-setup/tree/90f15b90705043aab2cd79092db925acc3604a62) and [gateway files](https://github.com/intersystems-community/sco-community-setup-example/tree/6e0119435e209739f59cb325ce68c5f5433b1f76) into `.local`. It normalizes line endings before checking SHA-256 hashes. [Workbench reference](https://github.com/intersystems-community/sco-workbench/tree/2e003fbb2f98327d1b5c00f7d922e74fb4e9c4a8) · [MIT license](LICENSE)
@@ -125,12 +141,12 @@ The [warehouse map](web/yard.js) uses illustrative rack positions and truck coun
 | Bonus Title | Proof | Added |
 | --- | --- | --- |
 | Build Your Own Dataset | [36 synthetic readings](data/harrisburg.json) · [New observation table](native/cls/Firline.Observation.cls) · [Cube using the table](native/cls/Firline.ObservationCube.cls) · [KPI](native/kpis.json) · [Replay](docs/images/humidity.png) | + |
-| Business Intelligence Visualization | | |
-| Embedded Python | [IRIS REST class](iris/Firline.LotAPI.cls) · [Inventory query](bridge.py) · [Verified lot](docs/images/lots.png) | + |
+| Business Intelligence Visualization | [Power BI project](bi/Firline.pbip) · [SCO connection and filter](bi/README.md) · [All shipments](docs/images/powerbi.jpg) · [Zero displacement](docs/images/powerbi-filtered.jpg) | + |
+| Embedded Python | [IRIS REST class](iris/Firline/LotAPI.cls) · [Inventory query](firline_lots.py) · [Verified lot](docs/images/lots.png) | + |
 | Docker Container Usage | [Compose](compose.yaml) · [Install with SCO](#install-with-sco) · [Warehouse task](#the-dec-11-shift) · [Native dashboard](docs/images/native.png) | + |
-| IPM Package Deployment | | |
-| Online Demo | | |
-| Implement an InterSystems Community Idea | | |
+| IPM Package Deployment | [firline-lots 1.1.0](https://ellazhangca.github.io/Firline/firline-lots-1.1.0.tgz) · [Install and verify](docs/ipm.md) · [Manifest](module.xml) | + |
+| Online Demo | [Run the snapshot demo](https://ellazhangca.github.io/Firline/) · No credentials · [First shipment](#the-dec-11-shift) · [Browser test](tests/trial.cjs) | + |
+| Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) · [Weather service failures by cause](native/README.md#weather-service-errors) · [Production cube](native/cls/Firline.ServiceCheckCube.cls) · [Outage](docs/images/outage.png) · [SCO dashboard](docs/images/native.png) | + |
 | Find a Bug in Supply Chain Orchestrator | | |
 | Complete the Survey | | |
 | First Article on Developer Community | | |
