@@ -148,7 +148,7 @@ The [warehouse map](web/yard.js) uses illustrative rack positions and truck coun
 | Online Demo | [Run the snapshot demo](https://ellazhangca.github.io/Firline/) · No credentials · [First shipment](#the-dec-11-shift) · [Browser test](https://github.com/EllaZhangCA/Firline/blob/main/tests/trial.cjs) | + |
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) · [Weather service failures by cause](native/README.md#weather-service-errors) · [Production cube](native/cls/Firline.ServiceCheckCube.cls) · [Outage](docs/images/outage.png) · [SCO dashboard](docs/images/native.png) | + |
 | Find a Bug in Supply Chain Orchestrator | | |
-| Complete the Survey | | |
+| Complete the Survey | Submitted the [SCO participant questionnaire](https://forms.cloud.microsoft/r/AGuRKF5Jpn) for [Firline](https://openexchange.intersystems.com/package/Firline). | + |
 | First Article on Developer Community | | |
 | Second Article on Developer Community | | |
 | Video | | |
