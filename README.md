@@ -2,7 +2,7 @@
 
 **TL;DR** Ask Harvest Hollow for 229 packs of candy canes. On the Dec 11 snapshot, those packs alone cover the same 268 orders as the whole truck. That’s 104 newly covered orders and nine that lose their gingerbread. Firline shows Sam which stores to call before promising ship dates.
 
-[Try Firline in your browser](https://ellazhangca.github.io/Firline/) · [Install with SCO](#install-with-sco) · [Test results](docs/verification.md)
+[Try Firline in your browser](https://ellazhangca.github.io/Firline/) · [Watch the SCO demo (1:33)](https://ellazhangca.github.io/Firline/firline-sco-demo.mp4) · [Install with SCO](#install-with-sco) · [Test results](docs/verification.md)
 
 **Try it in a minute.** Open **Call list → Test receipt** on the first truck. Choose **Use minimum**. The cookies can wait. Click **Test 228** and open **Hearthside Gifts** to see where the last pack goes. **Restore 229** brings the order back.
 
@@ -151,4 +151,4 @@ The [warehouse map](web/yard.js) uses illustrative rack positions and truck coun
 | Complete the Survey | Submitted the [SCO participant questionnaire](https://forms.cloud.microsoft/r/AGuRKF5Jpn) for [Firline](https://openexchange.intersystems.com/package/Firline). | + |
 | First Article on Developer Community | | |
 | Second Article on Developer Community | | |
-| Video | | |
+| Video | [Monday dispatch in SCO (1:33, MP4)](https://ellazhangca.github.io/Firline/firline-sco-demo.mp4) · Sam tests a partial delivery and checks which order drops off the pick list at 228 packs. | + |
