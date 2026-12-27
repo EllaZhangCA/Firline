@@ -147,7 +147,7 @@ The [warehouse map](web/yard.js) uses illustrative rack positions and truck coun
 | IPM Package Deployment | [Registry · firline-lots](https://pm.community.intersystems.com/packages/firline-lots) · [Install and verify](docs/ipm.md) · [Version 1.1.0 archive](https://ellazhangca.github.io/Firline/firline-lots-1.1.0.tgz) · [Manifest](module.xml) | + |
 | Online Demo | [Run the snapshot demo](https://ellazhangca.github.io/Firline/) · No credentials · [First shipment](#the-dec-11-shift) · [Browser test](https://github.com/EllaZhangCA/Firline/blob/main/tests/trial.cjs) | + |
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772) · [Weather service failures by cause](native/README.md#weather-service-errors) · [Production cube](native/cls/Firline.ServiceCheckCube.cls) · [Outage](docs/images/outage.png) · [SCO dashboard](docs/images/native.png) | + |
-| Find a Bug in Supply Chain Orchestrator | | |
+| Find a Bug in Supply Chain Orchestrator | [#126, forecast discards 90 units when only 60 remain](https://github.com/intersystems-community/sco-bug-reports/issues/126) · [#127, forecast sends 50 units to the wrong warehouse](https://github.com/intersystems-community/sco-bug-reports/issues/127) · Both reports include clean-container steps and Data API checks on SCO CE 1.7.3. | + |
 | Complete the Survey | Submitted the [SCO participant questionnaire](https://forms.cloud.microsoft/r/AGuRKF5Jpn) for [Firline](https://openexchange.intersystems.com/package/Firline). | + |
 | First Article on Developer Community | | |
 | Second Article on Developer Community | | |
